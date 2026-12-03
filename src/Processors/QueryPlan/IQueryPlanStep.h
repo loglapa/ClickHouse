@@ -223,16 +223,19 @@ public:
     /// Can be used only if canRemoveUnusedColumns returns true, for a step with children.
     [[nodiscard]] virtual UnneededInputPositions getUnneededColumns(const VectorWithMemoryTracking<size_t> & /*unneeded_output_positions*/) const;
 
-    /// subcolumns to read in place of whole columns: column name -> names of its subcolumns
-    using ColumnsToSubcolumns = MapWithMemoryTracking<String, NameOrderedSet>;
+    /// subcolumns to read in place of whole columns: position of the column in a header -> names of its subcolumns
+    using ColumnsToSubcolumns = MapWithMemoryTracking<size_t, NameOrderedSet>;
+    /// position of a replaced column in the former header -> name of its subcolumn -> name of the column with it in the new header
+    /// no other column of the new header has that name
+    using ReplacedColumns = MapWithMemoryTracking<size_t, MapWithMemoryTracking<String, String>>;
 
     /// per child, the columns the step needs only subcolumns of, when only `needed` is needed of its own output
     [[nodiscard]] virtual VectorWithMemoryTracking<ColumnsToSubcolumns> getNeededSubcolumns(const ColumnsToSubcolumns & /*needed*/) const { return {}; }
 
-    /// the children return <column>.<subcolumn> in place of the `replaced` columns now; returns what the step replaced in its own output
+    /// the children return subcolumns in place of the `replaced` columns now; returns what the step replaced in its own output
     /// by default, what its child replaced: the output header is the input header
-    virtual ColumnsToSubcolumns
-    replaceColumnsWithSubcolumns(const ColumnsToSubcolumns & needed, const VectorWithMemoryTracking<ColumnsToSubcolumns> & replaced);
+    virtual ReplacedColumns
+    replaceColumnsWithSubcolumns(const ColumnsToSubcolumns & needed, const VectorWithMemoryTracking<ReplacedColumns> & replaced);
 
     /// Different Steps have different stages of execution.
     /// For example JoinStep has build and probe stages.
@@ -265,8 +268,8 @@ protected:
     /// an input is needed as subcolumns when only getSubcolumn and outputs needed so read it
     static ColumnsToSubcolumns
     getSubcolumnsNeededOfInputs(const ActionsDAG & dag, const Block & input_header, const ColumnsToSubcolumns & needed);
-    static ColumnsToSubcolumns
-    readSubcolumnsOfInputs(ActionsDAG & dag, const ColumnsToSubcolumns & needed, const ColumnsToSubcolumns & replaced);
+    static ReplacedColumns
+    readSubcolumnsOfInputs(ActionsDAG & dag, const Block & input_header, const ColumnsToSubcolumns & needed, const ReplacedColumns & replaced);
 
     virtual void updateOutputHeader() = 0;
 
